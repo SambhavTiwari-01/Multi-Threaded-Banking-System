@@ -382,24 +382,31 @@ public class TransactionService {
                          String destinationAccountNumber,
                          BigDecimal amount) throws BankingException {
 
-        // Validate transaction ID and amount
-        if (transactionId == null || transactionId.isBlank()) {
-            throw new BankingException("Transaction ID cannot be empty");
+        if (transactionId == null || transactionId.isBlank()
+                || transactionId.length() > 64) {
+            throw new BankingException("Invalid transaction ID");
         }
 
         if (sourceAccountNumber == null || sourceAccountNumber.isBlank()
+                || sourceAccountNumber.length() > 32
                 || destinationAccountNumber == null
-                || destinationAccountNumber.isBlank()) {
-            throw new BankingException("Account numbers cannot be empty");
+                || destinationAccountNumber.isBlank()
+                || destinationAccountNumber.length() > 32) {
+            throw new BankingException("Invalid account number");
+        }
+
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BankingException("Amount must be greater than zero");
+        }
+
+        if (amount.stripTrailingZeros().scale() > 2
+                || amount.compareTo(new BigDecimal("9999999999999.99")) > 0) {
+            throw new BankingException("Invalid transaction amount");
         }
 
         if (sourceAccountNumber.equalsIgnoreCase(destinationAccountNumber)) {
             throw new BankingException(
                     "Source and destination accounts cannot be the same");
-        }
-
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new BankingException("Amount must be greater than zero");
         }
 
         // Lock both accounts in ascending account_id order
@@ -566,21 +573,43 @@ public class TransactionService {
                                String accountNumber,
                                BigDecimal amount) throws BankingException {
 
+        // Validate transaction ID
         if (transactionId == null || transactionId.isBlank()) {
-            throw new BankingException(
-                    "Transaction ID cannot be empty");
+            throw new BankingException("Transaction ID cannot be empty");
         }
 
+        if (transactionId.length() > 64) {
+            throw new BankingException("Transaction ID cannot exceed 64 characters");
+        }
+
+        // Validate account number
         if (accountNumber == null || accountNumber.isBlank()) {
-            throw new BankingException(
-                    "Account number cannot be empty");
+            throw new BankingException("Account number cannot be empty");
         }
 
+        if (accountNumber.length() > 32) {
+            throw new BankingException("Account number cannot exceed 32 characters");
+        }
+
+        // Validate amount
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BankingException("Amount must be greater than zero");
+        }
+
+        // Check decimal precision
+        if (amount.stripTrailingZeros().scale() > 2) {
             throw new BankingException(
-                    "Amount must be greater than zero");
+                    "Amount cannot have more than 2 decimal places");
+        }
+
+        // Check maximum database amount: DECIMAL(15,2)
+        BigDecimal maxAmount = new BigDecimal("9999999999999.99");
+
+        if (amount.compareTo(maxAmount) > 0) {
+            throw new BankingException("Amount exceeds the maximum allowed limit");
         }
     }
+
 
 
     // ==========================================
