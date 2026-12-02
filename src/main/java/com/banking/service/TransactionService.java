@@ -1,3 +1,4 @@
+
 //
 //package com.banking.service;
 //
@@ -134,7 +135,7 @@
 
 
 package com.banking.service;
-
+import java.sql.Statement;
 import com.banking.config.DBConnection;
 import com.banking.exception.BankingException;
 
@@ -158,7 +159,7 @@ public class TransactionService {
         validateInput(transactionId, accountNumber, amount);
 
         String lockSql = """
-                SELECT account_id
+                SELECT account_id,balance
                 FROM account
                 WHERE account_number = ?
                 AND status = 'ACTIVE'
@@ -186,10 +187,19 @@ public class TransactionService {
             con.setAutoCommit(false);
 
             // Check duplicate transaction ID
-            checkDuplicateTransaction(con, transactionId);
+//            checkDuplicateTransaction(con, transactionId);
+            if (isDuplicateTransaction(
+                    con, transactionId, "DEPOSIT",
+                    null, accountNumber, amount)) {
+
+                con.rollback();
+                System.out.println("Transaction already processed. No changes made.");
+                return;
+            }
 
             // Lock account
             long accountId;
+            BigDecimal balanceBefore;
 
             try (PreparedStatement ps = con.prepareStatement(lockSql)) {
 
@@ -203,6 +213,9 @@ public class TransactionService {
                     }
 
                     accountId = rs.getLong("account_id");
+                    balanceBefore = rs.getBigDecimal("balance");
+                    BigDecimal balanceAfter = balanceBefore.add(amount);
+
                 }
             }
 
@@ -219,15 +232,41 @@ public class TransactionService {
                 }
             }
 
-            // Record transaction
-            try (PreparedStatement ps = con.prepareStatement(insertSql)) {
+            BigDecimal balanceAfter = balanceBefore.add(amount);
+
+// Record transaction and retrieve generated primary key
+            long txnPkId;
+
+            try (PreparedStatement ps = con.prepareStatement(
+                    insertSql, Statement.RETURN_GENERATED_KEYS)) {
 
                 ps.setString(1, transactionId);
                 ps.setLong(2, accountId);
                 ps.setBigDecimal(3, amount);
 
                 ps.executeUpdate();
+
+                try (ResultSet rs = ps.getGeneratedKeys()) {
+
+                    if (rs.next()) {
+                        txnPkId = rs.getLong(1);
+                    } else {
+                        throw new SQLException("Unable to retrieve transaction ID");
+                    }
+                }
             }
+
+            insertAudit(
+                    con,
+                    txnPkId,
+                    transactionId,
+                    accountId,
+                    "CREDIT_POSTED",
+                    "SUCCEEDED",
+                    balanceBefore,
+                    balanceAfter,
+                    "Deposit successful"
+            );
 
             // Commit transaction
             con.commit();
@@ -295,7 +334,15 @@ public class TransactionService {
             con.setAutoCommit(false);
 
             // Check duplicate transaction ID
-            checkDuplicateTransaction(con, transactionId);
+//            checkDuplicateTransaction(con, transactionId);
+            if (isDuplicateTransaction(
+                    con, transactionId, "WITHDRAWAL",
+                    accountNumber, null, amount)) {
+
+                con.rollback();
+                System.out.println("Transaction already processed. No changes made.");
+                return;
+            }
 
             // Lock account and retrieve balance
             long accountId;
@@ -316,6 +363,7 @@ public class TransactionService {
                     currentBalance = rs.getBigDecimal("balance");
                 }
             }
+            BigDecimal balanceAfter = currentBalance.subtract(amount);
 
             // Check sufficient balance
             if (currentBalance.compareTo(amount) < 0) {
@@ -337,15 +385,39 @@ public class TransactionService {
                 }
             }
 
-            // Record transaction
-            try (PreparedStatement ps = con.prepareStatement(insertSql)) {
+
+            long txnPkId;
+
+            try (PreparedStatement ps = con.prepareStatement(
+                    insertSql, Statement.RETURN_GENERATED_KEYS)) {
 
                 ps.setString(1, transactionId);
                 ps.setLong(2, accountId);
                 ps.setBigDecimal(3, amount);
 
                 ps.executeUpdate();
+
+                try (ResultSet rs = ps.getGeneratedKeys()) {
+                    if (rs.next()) {
+                        txnPkId = rs.getLong(1);
+                    } else {
+                        throw new SQLException("Unable to retrieve transaction ID");
+                    }
+                }
             }
+
+
+            insertAudit(
+                    con,
+                    txnPkId,
+                    transactionId,
+                    accountId,
+                    "DEBIT_POSTED",
+                    "SUCCEEDED",
+                    currentBalance,
+                    balanceAfter,
+                    "Withdrawal successful"
+            );
 
             // Commit transaction
             con.commit();
@@ -447,12 +519,22 @@ public class TransactionService {
             con.setAutoCommit(false);
 
             // Check duplicate transaction ID
-            checkDuplicateTransaction(con, transactionId);
+//            checkDuplicateTransaction(con, transactionId);
+            if (isDuplicateTransaction(
+                    con, transactionId, "TRANSFER",
+                    sourceAccountNumber, destinationAccountNumber, amount)) {
+
+                con.rollback();
+                System.out.println("Transaction already processed. No changes made.");
+                return;
+            }
 
             long sourceAccountId = -1;
             long destinationAccountId = -1;
 
             BigDecimal sourceBalance = null;
+            BigDecimal destinationBalance = null;
+
             String sourceCurrency = null;
             String destinationCurrency = null;
 
@@ -479,12 +561,18 @@ public class TransactionService {
 
                         } else if (accountNumber.equals(destinationAccountNumber)) {
                             destinationAccountId = rs.getLong("account_id");
+                            destinationBalance = rs.getBigDecimal("balance");
                             destinationCurrency = rs.getString("currency");
                             destinationActive = "ACTIVE".equals(rs.getString("status"));
                         }
                     }
                 }
             }
+
+            BigDecimal sourceBalanceAfter = sourceBalance.subtract(amount);
+
+            BigDecimal destinationBalanceAfter =
+                    destinationBalance.add(amount);
 
             // Check whether both accounts exist
             if (sourceAccountId == -1 || destinationAccountId == -1) {
@@ -530,8 +618,11 @@ public class TransactionService {
                 }
             }
 
-            // Record the transfer
-            try (PreparedStatement ps = con.prepareStatement(insertSql)) {
+// Record transfer and retrieve generated primary key
+            long txnPkId;
+
+            try (PreparedStatement ps = con.prepareStatement(
+                    insertSql, Statement.RETURN_GENERATED_KEYS)) {
 
                 ps.setString(1, transactionId);
                 ps.setLong(2, sourceAccountId);
@@ -539,7 +630,47 @@ public class TransactionService {
                 ps.setBigDecimal(4, amount);
 
                 ps.executeUpdate();
+
+                try (ResultSet rs = ps.getGeneratedKeys()) {
+
+                    if (rs.next()) {
+                        txnPkId = rs.getLong(1);
+                    } else {
+                        throw new SQLException(
+                                "Unable to retrieve transaction ID");
+                    }
+                }
             }
+
+
+
+// Audit source account debit
+            insertAudit(
+                    con,
+                    txnPkId,
+                    transactionId,
+                    sourceAccountId,
+                    "DEBIT_POSTED",
+                    "SUCCEEDED",
+                    sourceBalance,
+                    sourceBalanceAfter,
+                    "Fund transfer debit successful"
+            );
+
+// Audit destination account credit
+            insertAudit(
+                    con,
+                    txnPkId,
+                    transactionId,
+                    destinationAccountId,
+                    "CREDIT_POSTED",
+                    "SUCCEEDED",
+                    destinationBalance,
+                    destinationBalanceAfter,
+                    "Fund transfer credit successful"
+            );
+
+
 
             // Commit both balance updates together
             con.commit();
@@ -565,8 +696,135 @@ public class TransactionService {
             closeConnection(con);
         }
     }
+
+
+
+
+// ==========================================
+// 4. ACCOUNT TRANSACTION HISTORY
+// ==========================================
+
+    public void showTransactionHistory(String accountNumber)
+            throws BankingException {
+
+        if (accountNumber == null || accountNumber.isBlank()
+                || accountNumber.length() > 32) {
+            throw new BankingException("Invalid account number");
+        }
+
+        String accountSql = """
+            SELECT account_id
+            FROM account
+            WHERE account_number = ?
+            """;
+
+        String historySql = """
+            SELECT
+                tr.transaction_id,
+                tr.txn_type,
+                CASE
+                    WHEN tr.source_account_id = ? THEN 'OUTGOING'
+                    ELSE 'INCOMING'
+                END AS direction,
+                src.account_number AS source_account,
+                dst.account_number AS destination_account,
+                tr.amount,
+                tr.status,
+                tr.created_at,
+                tr.completed_at
+            FROM transaction_record tr
+            LEFT JOIN account src
+                ON tr.source_account_id = src.account_id
+            LEFT JOIN account dst
+                ON tr.destination_account_id = dst.account_id
+            WHERE tr.source_account_id = ?
+               OR tr.destination_account_id = ?
+            ORDER BY tr.created_at DESC
+            """;
+
+        try (Connection con = DBConnection.getConnection()) {
+
+            long accountId;
+
+            // First, find the account ID
+            try (PreparedStatement ps = con.prepareStatement(accountSql)) {
+
+                ps.setString(1, accountNumber);
+
+                try (ResultSet rs = ps.executeQuery()) {
+
+                    if (!rs.next()) {
+                        throw new BankingException("Account not found");
+                    }
+
+                    accountId = rs.getLong("account_id");
+                }
+            }
+
+            // Retrieve transaction history
+            try (PreparedStatement ps = con.prepareStatement(historySql)) {
+
+                ps.setLong(1, accountId);
+                ps.setLong(2, accountId);
+                ps.setLong(3, accountId);
+
+                try (ResultSet rs = ps.executeQuery()) {
+
+                    System.out.println("\n");
+                    System.out.println(" TRANSACTION HISTORY: " + accountNumber);
+                    System.out.println(" ");
+
+                    boolean found = false;
+
+                    while (rs.next()) {
+
+                        found = true;
+
+                        System.out.println("\nTransaction ID: "
+                                + rs.getString("transaction_id"));
+
+                        System.out.println("Type: "
+                                + rs.getString("txn_type"));
+
+                        System.out.println("Direction: "
+                                + rs.getString("direction"));
+
+                        System.out.println("From: "
+                                + rs.getString("source_account"));
+
+                        System.out.println("To: "
+                                + rs.getString("destination_account"));
+
+                        System.out.println("Amount: Rs. "
+                                + rs.getBigDecimal("amount"));
+
+                        System.out.println("Status: "
+                                + rs.getString("status"));
+
+                        System.out.println("Created At: "
+                                + rs.getTimestamp("created_at"));
+
+                        System.out.println("Completed At: "
+                                + rs.getTimestamp("completed_at"));
+
+                        System.out.println("----------------------------------");
+                    }
+
+                    if (!found) {
+                        System.out.println("No transactions found.");
+                    }
+                }
+            }
+
+        } catch (SQLException e) {
+
+            throw new BankingException(
+                    "Unable to retrieve transaction history: " + e.getMessage());
+        }
+    }
+
     // ==========================================
-    // 4. COMMON INPUT VALIDATION
+    // 5. COMMON INPUT VALIDATION
     // ==========================================
 
     private void validateInput(String transactionId,
@@ -613,18 +871,34 @@ public class TransactionService {
 
 
     // ==========================================
-    // 5. CHECK DUPLICATE TRANSACTION ID
+    // 6. CHECK DUPLICATE TRANSACTION ID
     // ==========================================
 
-    private void checkDuplicateTransaction(Connection con,
-                                           String transactionId)
+
+
+
+    private boolean isDuplicateTransaction(
+            Connection con,
+            String transactionId,
+            String transactionType,
+            String sourceAccountNumber,
+            String destinationAccountNumber,
+            BigDecimal amount)
             throws SQLException, BankingException {
 
         String sql = """
-                SELECT transaction_id
-                FROM transaction_record
-                WHERE transaction_id = ?
-                """;
+            SELECT tr.txn_type,
+                   src.account_number AS source_account,
+                   dst.account_number AS destination_account,
+                   tr.amount,
+                   tr.status
+            FROM transaction_record tr
+            LEFT JOIN account src
+                ON tr.source_account_id = src.account_id
+            LEFT JOIN account dst
+                ON tr.destination_account_id = dst.account_id
+            WHERE tr.transaction_id = ?
+            """;
 
         try (PreparedStatement ps = con.prepareStatement(sql)) {
 
@@ -632,17 +906,94 @@ public class TransactionService {
 
             try (ResultSet rs = ps.executeQuery()) {
 
-                if (rs.next()) {
-                    throw new BankingException(
-                            "Duplicate transaction ID: " + transactionId);
+                if (!rs.next()) {
+                    return false;
                 }
+
+                String existingType = rs.getString("txn_type");
+                String existingSource = rs.getString("source_account");
+                String existingDestination = rs.getString("destination_account");
+                BigDecimal existingAmount = rs.getBigDecimal("amount");
+                String existingStatus = rs.getString("status");
+
+                boolean sameRequest =
+                        transactionType.equals(existingType)
+                                && sameAccount(sourceAccountNumber, existingSource)
+                                && sameAccount(destinationAccountNumber, existingDestination)
+                                && existingAmount.compareTo(amount) == 0;
+
+                if (!sameRequest) {
+                    throw new BankingException(
+                            "Transaction ID already exists with different details");
+                }
+
+                if (!"SUCCESS".equals(existingStatus)) {
+                    throw new BankingException(
+                            "Transaction ID already exists with status: "
+                                    + existingStatus);
+                }
+
+                return true;
             }
+        }
+    }
+
+    private boolean sameAccount(String first, String second) {
+
+        if (first == null || second == null) {
+            return first == null && second == null;
+        }
+
+        return first.equalsIgnoreCase(second);
+    }
+
+
+
+
+
+    private void insertAudit(Connection con,
+                             Long txnPkId,
+                             String transactionId,
+                             long accountId,
+                             String stepName,
+                             String eventStatus,
+                             BigDecimal balanceBefore,
+                             BigDecimal balanceAfter,
+                             String detailMessage)
+            throws SQLException {
+
+        String sql = """
+            INSERT INTO transaction_audit
+            (txn_pk_id, transaction_id, account_id,
+             step_name, event_status, balance_before,
+             balance_after, detail_message, thread_name)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """;
+
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+
+            if (txnPkId == null) {
+                ps.setNull(1, java.sql.Types.BIGINT);
+            } else {
+                ps.setLong(1, txnPkId);
+            }
+
+            ps.setString(2, transactionId);
+            ps.setLong(3, accountId);
+            ps.setString(4, stepName);
+            ps.setString(5, eventStatus);
+            ps.setBigDecimal(6, balanceBefore);
+            ps.setBigDecimal(7, balanceAfter);
+            ps.setString(8, detailMessage);
+            ps.setString(9, Thread.currentThread().getName());
+
+            ps.executeUpdate();
         }
     }
 
 
     // ==========================================
-    // 6. ROLLBACK METHOD
+    // 7. ROLLBACK METHOD
     // ==========================================
 
     private void rollback(Connection con) {
@@ -662,7 +1013,7 @@ public class TransactionService {
 
 
     // ==========================================
-    // 7. CLOSE DATABASE CONNECTION
+    // 8. CLOSE DATABASE CONNECTION
     // ==========================================
 
     private void closeConnection(Connection con) {
