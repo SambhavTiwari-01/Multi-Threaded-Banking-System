@@ -130,6 +130,110 @@
 
 
 
+//package com.banking;
+//
+//import com.banking.service.TransactionService;
+//import com.banking.exception.BankingException;
+//
+//import java.math.BigDecimal;
+//import java.util.concurrent.ExecutorService;
+//import java.util.concurrent.Executors;
+//import java.util.concurrent.TimeUnit;
+//
+//public class Main {
+//
+//    public static void main(String[] args) {
+//
+//        TransactionService service = new TransactionService();
+//
+//        // Create a thread pool with 3 worker threads
+//        ExecutorService executor =
+//                Executors.newFixedThreadPool(3);
+//
+//        System.out.println("==>> BANKING SYSTEM STARTED <<==");
+//
+//        // Task 1: Deposit
+//        executor.submit(() -> {
+//            try {
+//                System.out.println(
+//                        "Deposit executing on: "
+//                                + Thread.currentThread().getName());
+//
+//                service.deposit(
+//                        "TXN_DAY11_MT_001",
+//                        "ACC1001",
+//                        new BigDecimal("1000.00")
+//                );
+//
+//            } catch (BankingException e) {
+//                System.out.println(
+//                        "Deposit failed: " + e.getMessage());
+//            }
+//        });
+//
+//        // Task 2: Withdrawal
+//        executor.submit(() -> {
+//            try {
+//                System.out.println(
+//                        "Withdrawal executing on: "
+//                                + Thread.currentThread().getName());
+//
+//                service.withdraw(
+//                        "TXN_DAY11_MT_002",
+//                        "ACC2004",
+//                        new BigDecimal("100.00")
+//                );
+//
+//            } catch (BankingException e) {
+//                System.out.println(
+//                        "Withdrawal failed: " + e.getMessage());
+//            }
+//        });
+//
+//        // Task 3: Fund Transfer
+//        executor.submit(() -> {
+//            try {
+//                System.out.println(
+//                        "Transfer executing on: "
+//                                + Thread.currentThread().getName());
+//
+//                service.transfer(
+//                        "TXN_DAY11_MT_003",
+//                        "ACC3001",
+//                        "ACC1002",
+//                        new BigDecimal("100.00")
+//                );
+//
+//            } catch (BankingException e) {
+//                System.out.println(
+//                        "Transfer failed: " + e.getMessage());
+//            }
+//        });
+//
+//        // Stop accepting new tasks
+//        executor.shutdown();
+//
+//        try {
+//
+//            // Wait for submitted tasks to finish
+//            if (!executor.awaitTermination(60, TimeUnit.SECONDS)) {
+//                executor.shutdownNow();
+//            }
+//
+//        } catch (InterruptedException e) {
+//
+//            executor.shutdownNow();
+//            Thread.currentThread().interrupt();
+//
+//            System.out.println("Execution interrupted!");
+//        }
+//
+//        System.out.println("==>> ALL TASKS COMPLETED <<==");
+//    }
+//}
+
+
+
 package com.banking;
 
 import com.banking.service.TransactionService;
@@ -146,78 +250,58 @@ public class Main {
 
         TransactionService service = new TransactionService();
 
-        // Create a thread pool with 3 worker threads
+        int numberOfTransactions = 10;
+
         ExecutorService executor =
-                Executors.newFixedThreadPool(3);
+                Executors.newFixedThreadPool(10);
 
-        System.out.println("==>> BANKING SYSTEM STARTED <<==");
+        System.out.println(
+                "== CONCURRENCY TEST STARTED =="
+        );
 
-        // Task 1: Deposit
-        executor.submit(() -> {
-            try {
-                System.out.println(
-                        "Deposit executing on: "
-                                + Thread.currentThread().getName());
+        for (int i = 1; i <= numberOfTransactions; i++) {
 
-                service.deposit(
-                        "TXN_DAY11_MT_001",
-                        "ACC1001",
-                        new BigDecimal("1000.00")
-                );
+            final int transactionNumber = i;
 
-            } catch (BankingException e) {
-                System.out.println(
-                        "Deposit failed: " + e.getMessage());
-            }
-        });
+            executor.submit(() -> {
 
-        // Task 2: Withdrawal
-        executor.submit(() -> {
-            try {
-                System.out.println(
-                        "Withdrawal executing on: "
-                                + Thread.currentThread().getName());
+                String transactionId =
+                        "TXN_DAY12_LOCK_" + transactionNumber;
 
-                service.withdraw(
-                        "TXN_DAY11_MT_002",
-                        "ACC2004",
-                        new BigDecimal("100.00")
-                );
+                try {
 
-            } catch (BankingException e) {
-                System.out.println(
-                        "Withdrawal failed: " + e.getMessage());
-            }
-        });
+                    System.out.println(
+                            transactionId +
+                                    " executing on " +
+                                    Thread.currentThread().getName()
+                    );
 
-        // Task 3: Fund Transfer
-        executor.submit(() -> {
-            try {
-                System.out.println(
-                        "Transfer executing on: "
-                                + Thread.currentThread().getName());
+                    service.withdraw(
+                            transactionId,
+                            "ACC2004",
+                            new BigDecimal("1000.00")
+                    );
 
-                service.transfer(
-                        "TXN_DAY11_MT_003",
-                        "ACC3001",
-                        "ACC1002",
-                        new BigDecimal("100.00")
-                );
+                } catch (BankingException e) {
 
-            } catch (BankingException e) {
-                System.out.println(
-                        "Transfer failed: " + e.getMessage());
-            }
-        });
+                    System.out.println(
+                            transactionId +
+                                    " failed: " + e.getMessage()
+                    );
+                }
+            });
+        }
 
-        // Stop accepting new tasks
         executor.shutdown();
 
         try {
 
-            // Wait for submitted tasks to finish
-            if (!executor.awaitTermination(60, TimeUnit.SECONDS)) {
+            if (!executor.awaitTermination(
+                    60, TimeUnit.SECONDS)) {
+
                 executor.shutdownNow();
+                System.out.println("Execution timed out!");
+
             }
 
         } catch (InterruptedException e) {
@@ -228,7 +312,9 @@ public class Main {
             System.out.println("Execution interrupted!");
         }
 
-        System.out.println("==>> ALL TASKS COMPLETED <<==");
+        System.out.println(
+                "== CONCURRENCY TEST COMPLETED =="
+        );
     }
 }
 
