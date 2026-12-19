@@ -14,8 +14,10 @@
 
     <h1>Welcome Back</h1>
     <p>Login to your Banking Account</p>
+    <p th:if="${error}" th:text="${error}"
+       style="color: red;"></p>
 
-    <form action="/login" method="post">
+    <form th:action="@{/login}" method="post">
 
         <label>Email Address</label>
         <input type="email" name="username"

@@ -1,0 +1,60 @@
+
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Transfer Money</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+
+<div class="login-container">
+
+    <h1>Transfer Money</h1>
+    <p>Transfer money between your bank accounts.</p>
+
+    <p th:if="${error}"
+       th:text="${error}"
+       style="color: red;"></p>
+
+    <p th:if="${success}"
+       th:text="${success}"
+       style="color: green;"></p>
+
+    <form th:action="@{/transfer}" method="post">
+
+        <label>Source Account</label>
+        <input type="text"
+               name="sourceAccount"
+               placeholder="Enter source account number"
+               required>
+
+        <label>Destination Account</label>
+        <input type="text"
+               name="destinationAccount"
+               placeholder="Enter destination account number"
+               required>
+
+        <label>Amount (INR)</label>
+        <input type="number"
+               name="amount"
+               placeholder="Enter transfer amount"
+               min="0.01"
+               step="0.01"
+               required>
+
+        <button type="submit">Transfer Money</button>
+
+    </form>
+
+    <p class="footer-text">
+        <a href="/dashboard">Back to Dashboard</a>
+    </p>
+
+</div>
+
+</body>
+</html>

@@ -1,0 +1,56 @@
+
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deposit Money</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+
+<div class="login-container">
+
+    <h1>Deposit Money</h1>
+    <p>Add money to your bank account.</p>
+
+    <p th:if="${error}"
+       th:text="${error}"
+       style="color: red;"></p>
+
+    <p th:if="${success}"
+       th:text="${success}"
+       style="color: green;"></p>
+
+    <form th:action="@{/deposit}" method="post">
+
+        <label>Select Account Number</label>
+
+        <input type="text"
+               name="accountNumber"
+               placeholder="Enter your account number"
+               required>
+
+        <label>Amount (INR)</label>
+
+        <input type="number"
+               name="amount"
+               placeholder="Enter deposit amount"
+               min="0.01"
+               step="0.01"
+               required>
+
+        <button type="submit">Deposit Money</button>
+
+    </form>
+
+    <p class="footer-text">
+        <a href="/dashboard">Back to Dashboard</a>
+    </p>
+
+</div>
+
+</body>
+</html>

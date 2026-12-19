@@ -1,0 +1,101 @@
+
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer Dashboard</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+
+<div class="login-container">
+
+    <h1>Welcome, <span th:text="${customer.fullName}">Customer</span>!</h1>
+
+    <p>Welcome to your Banking Dashboard.</p>
+
+    <hr>
+
+    <h2>Customer Information</h2>
+
+    <p>
+        <strong>Customer ID:</strong>
+        <span th:text="${customer.customerId}"></span>
+    </p>
+
+    <p>
+        <strong>Customer Code:</strong>
+        <span th:text="${customer.customerCode}"></span>
+    </p>
+
+    <p>
+        <strong>Email:</strong>
+        <span th:text="${customer.email}"></span>
+    </p>
+
+    <hr>
+
+    <h2>Your Bank Accounts</h2>
+
+    <div th:if="${#lists.isEmpty(customer.accounts)}">
+        <p>No bank accounts found.</p>
+    </div>
+
+    <div th:each="account : ${customer.accounts}">
+
+        <h3 th:text="${account.accountType} + ' Account'"></h3>
+
+        <p>
+            <strong>Account Number:</strong>
+            <span th:text="${account.accountNumber}"></span>
+        </p>
+
+        <p>
+            <strong>Balance:</strong>
+            <span th:text="${account.currency}"></span>
+            <span th:text="${account.balance}"></span>
+        </p>
+
+        <p>
+            <strong>Status:</strong>
+            <span th:text="${account.status}"></span>
+        </p>
+
+        <hr>
+
+    </div>
+
+
+    <div style="margin-top: 25px;">
+
+        <h2>Banking Services</h2>
+
+        <a href="/deposit">
+            <button type="button">Deposit Money</button>
+        </a>
+
+        <a href="/withdraw">
+            <button type="button">Withdraw Money</button>
+        </a>
+
+
+        <a href="/transfer">
+            <button type="button">Transfer Money</button>
+        </a>
+
+
+    </div>
+
+
+    <form th:action="@{/logout}" method="post">
+        <button type="submit">Logout</button>
+    </form>
+
+</div>
+
+</body>
+</html>
+

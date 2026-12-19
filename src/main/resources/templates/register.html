@@ -1,0 +1,48 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer Registration</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+
+<div class="login-container">
+
+    <h1>Create Account</h1>
+    <p>Register for Banking System Login</p>
+    <p th:if="${error}" th:text="${error}"
+       style="color: red;"></p>
+
+<!--    <form action="/register" method="post">-->
+    <form th:action="@{/register}" method="post">
+
+        <label>Customer Code</label>
+        <input type="text" name="customerCode"
+               placeholder="Enter customer code" required>
+
+        <label>Email Address</label>
+        <input type="email" name="email"
+               placeholder="Enter registered email" required>
+
+        <label>Password</label>
+        <input type="password" name="password"
+               placeholder="Minimum 8 characters"
+               minlength="8" required>
+
+        <button type="submit">Register</button>
+
+    </form>
+
+    <p class="footer-text">
+        Already registered?
+        <a href="/login">Login here</a>
+    </p>
+
+</div>
+
+</body>
+</html>

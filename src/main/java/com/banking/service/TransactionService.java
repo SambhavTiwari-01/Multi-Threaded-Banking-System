@@ -138,13 +138,15 @@ package com.banking.service;
 import java.sql.Statement;
 import com.banking.config.DBConnection;
 import com.banking.exception.BankingException;
-
+import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
+
+@Service
 public class TransactionService {
 
     // ==========================================
