@@ -1,4 +1,3 @@
-
 package com.banking.controller;
 
 import com.banking.dao.CustomerDashboardDAO;
@@ -44,30 +43,71 @@ public class WithdrawalController {
             Model model) {
 
         try {
+
+            // Validate account number
+            if (accountNumber == null || accountNumber.trim().isEmpty()) {
+                model.addAttribute(
+                        "error",
+                        "Account number cannot be empty."
+                );
+                return "withdraw";
+            }
+
+            String account = accountNumber.trim();
+
+            // Validate amount
+            if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+                model.addAttribute(
+                        "error",
+                        "Amount must be greater than zero."
+                );
+                return "withdraw";
+            }
+
+            // Validate decimal places
+            if (amount.scale() > 2) {
+                model.addAttribute(
+                        "error",
+                        "Amount cannot have more than two decimal places."
+                );
+                return "withdraw";
+            }
+
+            // Retrieve authenticated customer
             CustomerDashboard customer =
                     dashboardDAO.findDashboardByEmail(
                             authentication.getName()
                     );
 
-            if (customer == null ||
-                    customer.accounts().stream().noneMatch(
-                            account -> account.accountNumber()
-                                    .equals(accountNumber.trim()))) {
-
+            if (customer == null) {
                 model.addAttribute(
                         "error",
-                        "Invalid account number."
+                        "Customer information not found."
                 );
-
                 return "withdraw";
             }
 
+            // Verify account ownership
+            boolean accountOwned = customer.accounts().stream()
+                    .anyMatch(a ->
+                            a.accountNumber().equals(account));
+
+            if (!accountOwned) {
+                model.addAttribute(
+                        "error",
+                        "Invalid account number or unauthorized access."
+                );
+                return "withdraw";
+            }
+
+            // Generate unique transaction ID
             String transactionId = "WEB_" +
                     UUID.randomUUID().toString().replace("-", "");
 
+            // Execute withdrawal
             transactionService.withdraw(
                     transactionId,
-                    accountNumber.trim(),
+                    account,
                     amount
             );
 
@@ -92,4 +132,3 @@ public class WithdrawalController {
         return "withdraw";
     }
 }
-

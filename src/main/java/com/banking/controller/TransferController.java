@@ -1,4 +1,3 @@
-
 package com.banking.controller;
 
 import com.banking.dao.CustomerDashboardDAO;
@@ -45,31 +44,108 @@ public class TransferController {
             Model model) {
 
         try {
+
+            // Validate source account
+            if (sourceAccount == null || sourceAccount.trim().isEmpty()) {
+                model.addAttribute(
+                        "error",
+                        "Source account cannot be empty."
+                );
+                return "transfer";
+            }
+
+            // Validate destination account
+            if (destinationAccount == null ||
+                    destinationAccount.trim().isEmpty()) {
+
+                model.addAttribute(
+                        "error",
+                        "Destination account cannot be empty."
+                );
+                return "transfer";
+            }
+
+            String source = sourceAccount.trim();
+            String destination = destinationAccount.trim();
+
+            // Validate amount
+            if (amount == null ||
+                    amount.compareTo(BigDecimal.ZERO) <= 0) {
+
+                model.addAttribute(
+                        "error",
+                        "Amount must be greater than zero."
+                );
+                return "transfer";
+            }
+
+            // Validate decimal places
+            if (amount.scale() > 2) {
+                model.addAttribute(
+                        "error",
+                        "Amount cannot have more than two decimal places."
+                );
+                return "transfer";
+            }
+
+            // Prevent same-account transfer
+            if (source.equals(destination)) {
+                model.addAttribute(
+                        "error",
+                        "Source and destination accounts cannot be the same."
+                );
+                return "transfer";
+            }
+
+            // Retrieve authenticated customer
             CustomerDashboard customer =
                     dashboardDAO.findDashboardByEmail(
                             authentication.getName()
                     );
 
-            if (customer == null ||
-                    customer.accounts().stream().noneMatch(
-                            account -> account.accountNumber()
-                                    .equals(sourceAccount.trim()))) {
-
+            if (customer == null) {
                 model.addAttribute(
                         "error",
-                        "Invalid source account."
+                        "Customer information not found."
                 );
-
                 return "transfer";
             }
 
+            // Verify source account ownership
+            boolean sourceOwned = customer.accounts().stream()
+                    .anyMatch(account ->
+                            account.accountNumber().equals(source));
+
+            if (!sourceOwned) {
+                model.addAttribute(
+                        "error",
+                        "You are not authorized to use this source account."
+                );
+                return "transfer";
+            }
+
+            // Verify destination account ownership
+            boolean destinationOwned = customer.accounts().stream()
+                    .anyMatch(account ->
+                            account.accountNumber().equals(destination));
+
+            if (!destinationOwned) {
+                model.addAttribute(
+                        "error",
+                        "You can only transfer money to your own accounts."
+                );
+                return "transfer";
+            }
+
+            // Generate unique transaction ID
             String transactionId = "WEB_" +
                     UUID.randomUUID().toString().replace("-", "");
 
+            // Execute transfer
             transactionService.transfer(
                     transactionId,
-                    sourceAccount.trim(),
-                    destinationAccount.trim(),
+                    source,
+                    destination,
                     amount
             );
 
@@ -94,4 +170,3 @@ public class TransferController {
         return "transfer";
     }
 }
-
